@@ -7,7 +7,7 @@ import Mensaje from "./Mensaje";
 
 function ChatArea() {
   // ==========================================
-  // � ZONA DE MEMORIA (ESTADOS)
+  // ZONA DE MEMORIA (ESTADOS)
   // ==========================================
 
   const [textoInput, setTextoInput] = useState("");
@@ -21,84 +21,65 @@ function ChatArea() {
   ]);
 
   // ==========================================
-  // ⚙️ ZONA DE LÓGICA (ACCIONES - GROQ API)
+  // ZONA DE LÓGICA (ACCIONES - API BACKEND)
   // ==========================================
 
   const manejarEnvio = async (evento) => {
     evento.preventDefault();
-    if (textoInput.trim() === "") return;
+    const promptUsuario = textoInput.trim();
+    if (promptUsuario === "") return;
 
-    // 1. Guardamos el texto del usuario
-    const promptUsuario = textoInput;
     const mensajeUsuario = { rol: "usuario", texto: promptUsuario };
 
     // Mostramos el mensaje del usuario inmediatamente y el "Pensando..."
-    setListaMensajes([
-      ...listaMensajes,
+    setListaMensajes((listaActual) => [
+      ...listaActual,
       mensajeUsuario,
       { rol: "ia", texto: "Procesando a la velocidad de la luz..." },
     ]);
     setTextoInput("");
 
     try {
-      // 2. CONEXIÓN AL CEREBRO DE GROQ
-      // La API key ahora vive segura en el backend, el frontend solo llama a /api/chat
+      // El frontend solo envía el prompt; el backend construye la petición segura a Groq.
       const respuesta = await fetch("/api/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          model: "llama-3.1-8b-instant", // Modelo de código abierto ultra rápido
-          messages: [
-            // Le damos algo de contexto inicial
-            {
-              role: "system",
-              content:
-                "Eres un asistente experto en programación web y React. Responde en español de forma clara y concisa.",
-            },
-            // Le enviamos la pregunta del usuario
-            { role: "user", content: promptUsuario },
-          ],
-          temperature: 0.7, // Nivel de creatividad
-        }),
+        body: JSON.stringify({ prompt: promptUsuario }),
       });
 
-      const datos = await respuesta.json();
+      const datos = await respuesta.json().catch(() => ({}));
 
-      // Escudo de seguridad por si falla la clave
-      if (!respuesta.ok) {
-        console.error("Error de Groq:", datos);
-        throw new Error(
-          datos.error?.message || "La API de Groq rechazó la conexión",
-        );
+      if (!respuesta.ok || typeof datos.text !== "string") {
+        throw new Error(datos.error || "No se pudo procesar la solicitud.");
       }
 
-      // 3. EXTRAEMOS LA RESPUESTA DE GROQ
-      // La ruta para encontrar el texto en Groq/OpenAI es esta:
-      const textoIA = datos.choices[0].message.content;
-      const mensajeIA = { rol: "ia", texto: textoIA };
+      const mensajeIA = { rol: "ia", texto: datos.text };
 
-      // 4. ACTUALIZAMOS LA PANTALLA
       setListaMensajes((listaActual) => {
         const listaSinPensando = listaActual.slice(0, -1);
         return [...listaSinPensando, mensajeIA];
       });
     } catch (error) {
-      console.error("Error conectando con Groq:", error);
+      console.error("Error conectando con el backend:", error);
 
       setListaMensajes((listaActual) => {
         const listaSinPensando = listaActual.slice(0, -1);
         return [
           ...listaSinPensando,
-          { rol: "ia", texto: `❌ Error neuronal: ${error.message}` },
+          {
+            rol: "ia",
+            texto:
+              error.message || "No se pudo procesar la solicitud. Intenta de nuevo.",
+          },
         ];
       });
     }
   };
 
   // ==========================================
-  // � ZONA VISUAL (LO QUE VE EL USUARIO)
+  // ZONA VISUAL (LO QUE VE EL USUARIO)
   // ==========================================
   return (
     <main className="chat-area">
@@ -113,8 +94,9 @@ function ChatArea() {
           <input
             type="text"
             id="mensaje-input"
-            placeholder="Escribe tu prompt para Groq..."
+            placeholder="Escribe tu prompt para IA Master..."
             autoComplete="off"
+            maxLength={2000}
             value={textoInput}
             onChange={(evento) => setTextoInput(evento.target.value)}
           />
